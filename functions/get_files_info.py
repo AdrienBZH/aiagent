@@ -1,6 +1,8 @@
 import os 
 import subprocess
 import sys
+import json
+from google.genai import types
 
 
 def get_files_info(working_directory, directory="."):
@@ -139,6 +141,136 @@ def run_python_file(working_directory, file_path, args=[]):
 
 
 
+schema_get_files_info = types.FunctionDeclaration(
+        name="get_files_info",
+        description="Lists files in the specified directory along with their sizes, constrained to the working directory.",
+        parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                        "directory": types.Schema(
+                                type=types.Type.STRING,
+                                description="The directory to list files from, relative to the working directory. If not provided, lists files in the working directory itself.",
+                        ),
+                },
+        ),
+)
+
+schema_get_file_content = types.FunctionDeclaration(
+        name="get_file_content",
+        description="Returns the content of a file (relative to the working directory).",
+        parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                        "file_path": types.Schema(
+                                type=types.Type.STRING,
+                                description="The path to the file to read, relative to the working directory.",
+                        ),
+                },
+        ),
+)
+
+schema_run_python_file = types.FunctionDeclaration(
+        name="run_python_file",
+        description="Executes a Python file within the working directory and returns stdout and stderr.",
+        parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                        "file_path": types.Schema(
+                                type=types.Type.STRING,
+                                description="The path to the Python file to execute, relative to the working directory.",
+                        ),
+                        "args": types.Schema(
+                                type=types.Type.ARRAY,
+                                items=types.Schema(type=types.Type.STRING),
+                                description="Optional array of string arguments to pass to the Python script.",
+                        ),
+                },
+        ),
+)
+
+
+schema_write_file = types.FunctionDeclaration(
+        name="write_file",
+        description="Writes provided content to a file under the working directory, creating parent directories if necessary.",
+        parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                        "file_path": types.Schema(
+                                type=types.Type.STRING,
+                                description="The path to the file to write, relative to the working directory.",
+                        ),
+                        "content": types.Schema(
+                                type=types.Type.STRING,
+                                description="The content to write into the file.",
+                        ),
+                },
+        ),
+)
 
 
 
+def call_function(function_call_part, verbose=False):
+        function_name = getattr(function_call_part, "name", None)
+
+        if verbose:
+                print(f"Calling function: {function_call_part.name}({function_call_part.args})")
+        else:
+                print(f" - Calling function: {function_call_part.name}")
+
+        raw_args = getattr(function_call_part, "args", {}) or {}
+        if isinstance(raw_args, str):
+                try:
+                        args = json.loads(raw_args)
+                except Exception:
+                        args = {}
+        elif isinstance(raw_args, dict):
+                args = raw_args.copy()
+        else:
+                try:
+                        args = dict(raw_args)
+                except Exception:
+                        args = {}
+
+        args["working_directory"] = "./calculator"
+
+        func_map = {
+                "get_files_info": get_files_info,
+                "get_file_content": get_file_content,
+                "run_python_file": run_python_file,
+                "write_file": write_file,
+        }
+
+        func = func_map.get(function_name)
+        if not func:
+                return types.Content(
+                        role="tool",
+                        parts=[
+                                types.Part.from_function_response(
+                                        name=function_name,
+                                        response={"error": f"Unknown function: {function_name}"},
+                                )
+                        ],
+                )
+
+        try:
+                result = func(**args)
+        except Exception as e:
+                return types.Content(
+                        role="tool",
+                        parts=[
+                                types.Part.from_function_response(
+                                        name=function_name,
+                                        response={"error": f"Exception calling function: {e}"},
+                                )
+                        ],
+                )
+
+        return types.Content(
+                role="tool",
+                parts=[
+                        types.Part.from_function_response(
+                                name=function_name,
+                                response={"result": result},
+                        )
+                ],
+        )
