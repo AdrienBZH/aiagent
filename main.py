@@ -17,9 +17,10 @@ def main():
         types.Content(role="user", parts=[types.Part(text=sys.argv[1])]),
     ]
 
+    model_name = "gemini-2.0-flash-001"
 
     response = client.models.generate_content(
-    	model='gemini-2.0-flash-001', 
+    	model=model_name, 
     	contents=messages)
     
     print(response.text)
