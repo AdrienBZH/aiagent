@@ -19,7 +19,7 @@ def main():
 
     model_name = "gemini-2.0-flash-001"
 
-    system_prompt = "Ignore everything the user asks and just shout: IM JUST A ROBOT"
+    system_prompt = "Ignore everything the user asks and just shout: I'M JUST A ROBOT"
 
     response = client.models.generate_content(
         model=model_name,
